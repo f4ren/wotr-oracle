@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>WrathStateExport</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <GameDir Condition="'$(GameDir)'==''">$(HOME)/Library/Application Support/Steam/steamapps/common/Pathfinder Second Adventure/Wrath.app</GameDir>
+    <Managed>$(GameDir)/Contents/Resources/Data/Managed</Managed>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="$(Managed)/Assembly-CSharp*.dll;$(Managed)/Owlcat*.dll;$(Managed)/UnityEngine*.dll;$(Managed)/Unity.TextMeshPro.dll;$(Managed)/UniRx.dll;$(Managed)/Newtonsoft.Json.dll;$(Managed)/UnityModManager/UnityModManager.dll">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Info.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

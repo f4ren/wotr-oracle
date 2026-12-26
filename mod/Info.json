@@ -1,0 +1,10 @@
+{
+  "Id": "WrathStateExport",
+  "DisplayName": "Wrath State Export (nur lesend)",
+  "Author": "wotr-oracle",
+  "Version": "1.0.0",
+  "ManagerVersion": "0.27.11",
+  "Requirements": [],
+  "AssemblyName": "WrathStateExport.dll",
+  "EntryMethod": "WrathStateExport.Main.Load"
+}

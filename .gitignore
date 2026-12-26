@@ -1,0 +1,5 @@
+backups/
+mod/bin/
+mod/obj/
+mcp_server/.venv/
+__pycache__/
