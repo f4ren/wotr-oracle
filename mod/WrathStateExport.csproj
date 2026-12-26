@@ -5,8 +5,13 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
-    <GameDir Condition="'$(GameDir)'==''">$(HOME)/Library/Application Support/Steam/steamapps/common/Pathfinder Second Adventure/Wrath.app</GameDir>
-    <Managed>$(GameDir)/Contents/Resources/Data/Managed</Managed>
+    <!-- Default Steam locations. macOS uses the app bundle; Windows and Linux (Proton) use Wrath_Data. -->
+    <GameName>steamapps/common/Pathfinder Second Adventure</GameName>
+    <GameDir Condition="'$(GameDir)'=='' And $([MSBuild]::IsOSPlatform('Windows'))">C:/Program Files (x86)/Steam/$(GameName)</GameDir>
+    <GameDir Condition="'$(GameDir)'=='' And $([MSBuild]::IsOSPlatform('Linux'))">$(HOME)/.local/share/Steam/$(GameName)</GameDir>
+    <GameDir Condition="'$(GameDir)'==''">$(HOME)/Library/Application Support/Steam/$(GameName)/Wrath.app</GameDir>
+    <Managed Condition="Exists('$(GameDir)/Wrath_Data')">$(GameDir)/Wrath_Data/Managed</Managed>
+    <Managed Condition="'$(Managed)'==''">$(GameDir)/Contents/Resources/Data/Managed</Managed>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />

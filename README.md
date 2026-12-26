@@ -1,106 +1,128 @@
 # wotr-oracle
 
-Lässt einen Claude-Assistenten den Spielstand von **Pathfinder: Wrath of the Righteous** lesen und Tipps zu
-Level-Up, Ausrüstung, Dialogen, Quests und Kreuzzug geben. **Im Spiel wird nichts verändert.**
+Lets a Claude assistant read your **Pathfinder: Wrath of the Righteous** game state and give advice on
+level-ups, gear, dialogs, quests and the crusade. **It changes nothing in the game.**
 
 ```
-Spiel + Mod WrathStateExport  --HTTP, nur 127.0.0.1-->  MCP-Server (stdio)  -->  Claude Desktop
+Game + WrathStateExport mod  --HTTP, 127.0.0.1 only-->  MCP server (stdio)  -->  Claude Desktop
 ```
 
-- `mod/`: Mod für den Unity Mod Manager (C#), liefert den Spielzustand als kompaktes JSON
-- `mcp_server/`: MCP-Server (Python) mit einem Tool je Abfrage
+- `mod/`: Unity Mod Manager mod (C#) that serves the game state as compact JSON
+- `mcp_server/`: MCP server (Python) with one tool per query
 
-Namen kommen so, wie das Spiel sie anzeigt, dazu der Blueprint-Name zur Eindeutigkeit.
+Names are returned as the game displays them (in your game language), plus the blueprint name to tell them
+apart. Tool descriptions, error messages and a few fixed values (such as the companion status `aktiv` /
+`reserve`) are in German.
 
 ## Tools
 
-| Tool | Endpunkt | Inhalt |
+| Tool | Endpoint | Content |
 |---|---|---|
-| `get_state` | `/state` | Gebiet, Kapitel, Spieltag, Gold, Schwierigkeit |
-| `get_party` | `/party` | Gruppe und Gefährten mit Status (aktiv, Reserve, nicht verfügbar) |
-| `get_character` | `/character/{name}` | Werte, Angriffe, Talente, Fähigkeiten, Ausrüstung |
-| `get_spells` | `/spells/{name}`, `/spells/{name}/{grad}` | Zauberbücher mit Beschreibungen |
-| `get_inventory` | `/inventory` | Gruppeninventar, Gold, Traglast |
-| `get_stash` | `/stash` | gemeinsame Truhe |
-| `get_item` | `/item/{name}` | Beschreibung und Werte eines Gegenstands |
-| `get_vendor` | `/vendor` | Angebot und Preise des offenen Händlers |
-| `get_quests` | `/quests` | aktive Quests mit Kategorie, Zielorten, Fristen |
-| `get_journal` | `/journal`, `/journal/{quest}`, `?state=open\|done&brief=1` | Tagebuch |
-| `get_crusade` | `/crusade` | Ressourcen, Projekte, Ereignisse, Siedlungen, Armeen, Generäle |
-| `get_decisions` | `/decisions` | bereits getroffene Entscheidungen |
-| `get_dialog` | `/dialog` | laufender Dialog mit Antworten |
-| `get_dialog_history` | `/dialoghistory?limit=50` | Gesprächsprotokoll seit Spielstart |
-| `get_levelup` | `/levelup` | offenes Stufenaufstiegsfenster |
+| `get_state` | `/state` | area, chapter, game day, gold, difficulty |
+| `get_party` | `/party` | party and companions with status (active, reserve, unavailable) |
+| `get_character` | `/character/{name}` | stats, attacks, feats, abilities, equipment |
+| `get_spells` | `/spells/{name}`, `/spells/{name}/{level}` | spellbooks with descriptions |
+| `get_inventory` | `/inventory` | party inventory, gold, encumbrance |
+| `get_stash` | `/stash` | shared stash |
+| `get_item` | `/item/{name}` | description and stats of an item |
+| `get_vendor` | `/vendor` | goods and prices of the open vendor |
+| `get_quests` | `/quests` | active quests with category, target locations, deadlines |
+| `get_journal` | `/journal`, `/journal/{quest}`, `?state=open\|done&brief=1` | journal |
+| `get_crusade` | `/crusade` | resources, projects, events, settlements, armies, generals |
+| `get_decisions` | `/decisions` | decisions you have already made |
+| `get_dialog` | `/dialog` | current dialog with its answers |
+| `get_dialog_history` | `/dialoghistory?limit=50` | dialog log since the game was started |
+| `get_levelup` | `/levelup` | the open level-up window |
 
-## Voraussetzungen
+## Platforms
 
-- macOS, Steam-Version des Spiels (entwickelt mit 2.7.0y)
-- [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) im Spiel eingerichtet
-- .NET SDK und [uv](https://docs.astral.sh/uv/)
+Developed and used on **macOS** with the Steam version of the game (2.7.0y). **Windows and Linux should work
+but have not been tested**: the mod and the server contain nothing Mac-specific, only the paths differ.
+On Linux the game runs through Proton (Steam Deck included), while the build and the MCP server run natively.
+
+## Requirements
+
+- [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) set up for the game
+- .NET SDK and [uv](https://docs.astral.sh/uv/)
 
 ## Installation
 
+macOS and Linux:
+
 ```sh
-./install.sh   # bauen, Mods-Ordner sichern, nach Wrath.app/Mods/WrathStateExport kopieren
+./install.sh   # build, back up the Mods folder, copy to the game's Mods folder
 cd mcp_server && uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
-Danach das Spiel neu starten (UMM lädt Mods nur beim Start). `install.sh` erwartet das Spiel im
-Standardordner von Steam; bei anderem Ort `GAME` im Skript anpassen und `GameDir` als Umgebungsvariable setzen.
+Windows (PowerShell):
 
-Claude Desktop, `~/Library/Application Support/Claude/claude_desktop_config.json`
-(`/pfad/zu` durch den Ort des Repos ersetzen):
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+cd mcp_server; uv venv .venv; uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+```
+
+If the game is not in Steam's default folder, set the `GameDir` environment variable to the game folder
+(on macOS: the path to `Wrath.app`; for example another Steam library) before running the script.
+
+Restart the game afterwards (UMM only loads mods at startup).
+
+Then register the server in Claude Desktop's `claude_desktop_config.json`
+(macOS: `~/Library/Application Support/Claude/`, Windows: `%APPDATA%\Claude\`,
+Linux: `~/.config/Claude/`):
 
 ```json
 "mcpServers": {
   "wrath": {
-    "command": "/pfad/zu/wotr-oracle/mcp_server/.venv/bin/python",
-    "args": ["/pfad/zu/wotr-oracle/mcp_server/server.py"]
+    "command": "/path/to/wotr-oracle/mcp_server/.venv/bin/python",
+    "args": ["/path/to/wotr-oracle/mcp_server/server.py"]
   }
 }
 ```
 
-Danach Claude Desktop vollständig beenden (Cmd+Q) und neu öffnen.
+On Windows the command is `C:\\path\\to\\wotr-oracle\\mcp_server\\.venv\\Scripts\\python.exe`.
+Quit Claude Desktop completely and open it again. With Claude Code instead:
+`claude mcp add wrath -- /path/to/wotr-oracle/mcp_server/.venv/bin/python /path/to/wotr-oracle/mcp_server/server.py`
 
-## Testen
+## Testing
 
-Bei laufendem Spiel und geladenem Spielstand:
+With the game running and a save loaded:
 
 ```sh
 curl -s http://127.0.0.1:8765/party
 mcp_server/.venv/bin/python mcp_server/smoke_test.py get_character Seelah
 ```
 
-Fehlercodes: 409 kein Spielstand geladen, 503 Spiel lädt, 504 Spiel antwortet nicht.
+Error codes: 409 no save loaded, 503 game is loading, 504 game does not respond.
 
-## Einstellungen
+## Settings
 
-`Mods/WrathStateExport/config.json` entsteht beim ersten Start:
+`Mods/WrathStateExport/config.json` is created on first start:
 
-- `Port` (Standard 8765). Für den MCP-Server dann `"env": {"WRATH_EXPORT_PORT": "…"}` setzen.
-- `AttackBonuses` (Standard `true`), siehe unten.
+- `Port` (default 8765). If you change it, set `"env": {"WRATH_EXPORT_PORT": "..."}` for the MCP server.
+- `AttackBonuses` (default `true`), see below.
 
-## Was "nur lesend" hier heißt
+## What "read-only" means here
 
-- Keine Harmony-Patches, nur GET, nur an 127.0.0.1 gebunden.
-- Dialoge: gelesen wird der angezeigte Text. Bedingungen der Antworten werden nicht neu ausgewertet,
-  weil das im Spiel Proben würfeln würde.
-- Level-Up: gelesen wird nur, was das offene Fenster bereits aufgebaut hat.
-- Ausnahme zum reinen Auslesen: Für **Angriffsboni und Schaden** ruft die Mod dieselbe Funktion auf wie der
-  Charakterbogen. Sie löst Berechnungsregeln im Speicher aus. In deren Handlern wurde per Suche im
-  dekompilierten Code keine dauerhafte Änderung gefunden (einzelne würfeln, verschieben also den
-  Zufallsgenerator). Mit `"AttackBonuses": false` unterbleibt der Aufruf; dann fehlen diese Werte.
-- Nicht identifizierte Gegenstände werden ohne Blueprint-Namen und Eigenschaften ausgegeben.
+- No Harmony patches, GET requests only, bound to 127.0.0.1 only.
+- Dialogs: the displayed text is read. Answer conditions are not re-evaluated, because doing so would roll
+  skill checks in the game.
+- Level-up: only what the open window has already built is read.
+- One exception to plain reading: for **attack bonuses and damage** the mod calls the same function the
+  character sheet uses. It runs calculation rules in memory. Searching the handlers in the decompiled code
+  found no persistent change (some roll dice and therefore advance the random number generator). With
+  `"AttackBonuses": false` the call is skipped and these values are omitted.
+- Unidentified items are returned without blueprint name and properties.
 
-## Deinstallation
+## Uninstall
 
-1. Spiel beenden.
-2. `rm -r "$HOME/Library/Application Support/Steam/steamapps/common/Pathfinder Second Adventure/Wrath.app/Mods/WrathStateExport"`
-3. Den Eintrag `wrath` aus `claude_desktop_config.json` entfernen, Claude Desktop neu starten.
+1. Quit the game.
+2. Delete the `WrathStateExport` folder in `Wrath.app/Mods` (macOS) or in the `Mods` folder of the game
+   directory (Windows, Linux).
+3. Remove the `wrath` entry from `claude_desktop_config.json` and restart Claude Desktop.
 
-`install.sh` legt Sicherungen in `backups/` ab (nicht Teil des Repos). Andere Mods und `Managed/` werden
-nicht verändert.
+The install scripts put backups into `backups/` (not part of the repository). Other mods and `Managed/` are
+not modified.
 
-## Hinweis
+## Disclaimer
 
-Inoffizielles Fanprojekt, nicht mit Owlcat Games oder Paizo verbunden. Das Repo enthält keine Spieldateien.
+Unofficial fan project, not affiliated with Owlcat Games or Paizo. The repository contains no game files.
