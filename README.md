@@ -40,6 +40,11 @@ Developed and used on **macOS** with the Steam version of the game (2.7.0y). **W
 but have not been tested**: the mod and the server contain nothing Mac-specific, only the paths differ.
 On Linux the game runs through Proton (Steam Deck included), while the build and the MCP server run natively.
 
+## Status
+
+Not yet verified in a running game: `get_stash`, `get_dialog_history`, army positions and movement costs in
+`get_crusade`, the effects of crusade event choices, and the level-up offer for generals.
+
 ## Requirements
 
 - [Unity Mod Manager](https://www.nexusmods.com/site/mods/21) set up for the game
@@ -122,6 +127,10 @@ Error codes: 409 no save loaded, 503 game is loading, 504 game does not respond.
 
 The install scripts put backups into `backups/` (not part of the repository). Other mods and `Managed/` are
 not modified.
+
+## License
+
+[MIT](LICENSE)
 
 ## Disclaimer
 
