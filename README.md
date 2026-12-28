@@ -1,7 +1,8 @@
 # wotr-oracle
 
 Lets a Claude assistant read your **Pathfinder: Wrath of the Righteous** game state and give advice on
-level-ups, gear, dialogs, quests and the crusade. **It changes nothing in the game.**
+level-ups, gear, dialogs, quests and the crusade. Reading changes nothing in the game; a few **write actions** exist
+and are **off by default**.
 
 ```
 Game + WrathStateExport mod  --HTTP, 127.0.0.1 only-->  MCP server (stdio)  -->  Claude Desktop
@@ -34,6 +35,27 @@ apart. Tool descriptions, error messages and a few fixed values (such as the com
 | `get_dialog_history` | `/dialoghistory?limit=50` | dialog log since the game was started |
 | `get_levelup` | `/levelup` | the open level-up window |
 
+## Write actions (off by default)
+
+Enable them in the mod's settings in Unity Mod Manager. They change your running game, so save first.
+
+| Tool | Endpoint (POST, JSON) | Action |
+|---|---|---|
+| `equip_item` | `/action/equip` | equip from the inventory, or from a chest in the current area |
+| `unequip_item` | `/action/unequip` | move an equipped item to the inventory |
+| `set_auto_ability` | `/action/auto` | set or clear the automatically used ability |
+| `set_toggle` | `/action/toggle` | switch a toggle ability on or off |
+| `levelup_select` | `/action/levelup_select` | pick an option or switch pages in the open level-up window |
+| `levelup_confirm` | `/action/levelup_confirm` | finish the level-up (permanent) |
+| `create_save` | `/action/create_save` | make a new save named `Claude <date>` |
+| `select_answer` | `/action/select_answer` | choose a dialog answer |
+
+The game does not allow saving during a dialog. `select_answer` therefore requires a save from the last 15
+minutes of play time, is refused if the dialog changed since it was read, and is disabled in single-save mode.
+
+They use the same game methods as the interface, are refused in combat and, apart from the level-up and dialog actions, in dialogs, cutscenes, rest, trading and level-up,
+do nothing when a name is ambiguous, and are logged to `Mods/WrathStateExport/actions.log`.
+
 ## Platforms
 
 Developed and used on **macOS** with the Steam version of the game (2.7.0y). **Windows and Linux should work
@@ -42,8 +64,9 @@ On Linux the game runs through Proton (Steam Deck included), while the build and
 
 ## Status
 
-Not yet verified in a running game: `get_stash`, `get_dialog_history`, army positions and movement costs in
-`get_crusade`, the effects of crusade event choices, and the level-up offer for generals.
+Not yet verified in a running game: movement costs in `get_crusade`, effects of dialog answers, effects of choices
+that reward items, the level-up offer for generals, equipping from a chest, `levelup_select`,
+`levelup_confirm`, `create_save` and `select_answer`.
 
 ## Requirements
 
@@ -106,9 +129,10 @@ Error codes: 409 no save loaded, 503 game is loading, 504 game does not respond.
 - `Port` (default 8765). If you change it, set `"env": {"WRATH_EXPORT_PORT": "..."}` for the MCP server.
 - `AttackBonuses` (default `true`), see below.
 
-## What "read-only" means here
+## What "reading" means here
 
-- No Harmony patches, GET requests only, bound to 127.0.0.1 only.
+- No Harmony patches, bound to 127.0.0.1 only. Reading uses GET; write actions require POST with a JSON body
+  and are refused for requests sent by a browser.
 - Dialogs: the displayed text is read. Answer conditions are not re-evaluated, because doing so would roll
   skill checks in the game.
 - Level-up: only what the open window has already built is read.

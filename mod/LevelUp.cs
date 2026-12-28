@@ -17,9 +17,9 @@ using Kingmaker.UnitLogic.Class.LevelUp;
 namespace WrathStateExport
 {
     // Liest nur, was das Level-Up-Fenster bereits aufgebaut hat.
-    internal static class LevelUp
+    internal static partial class LevelUp
     {
-        private static CharGenVM Window()
+        internal static CharGenVM Window()
         {
             var ui = Game.Instance.RootUiContext;
             return new[]
@@ -31,7 +31,7 @@ namespace WrathStateExport
                 .Select(c => c?.CharGenVM.Value).FirstOrDefault(v => v != null);
         }
 
-        public static object Read()
+        public static object Read(string search)
         {
             // Die Charaktererstellung im Hauptmenü ist auch ohne Spielstand lesbar.
             var window = Window();
@@ -50,16 +50,18 @@ namespace WrathStateExport
                 .Set("mode", state.Mode.ToString())
                 .Set("characterLevel", state.NextCharacterLevel)
                 .Set("mythicLevel", state.NextMythicLevel)
-                .Set("pages", window.PhasesCollection.Select(p => new Obj()
+                .Set("pages", window.PhasesCollection.Select((p, index) => new Obj()
+                    .Set("nr", index + 1)
                     .Set("name", U.Text(() => p.PhaseName.Value))
                     .Set("done", p.IsCompleted.Value)
                     .Set("active", p == page ? (object)true : null)).ToList())
-                .Set("page", page == null ? null : Page(page, state))
+                .Set("page", page == null ? null : Page(page, controller, search))
                 .Set("chosen", Chosen(controller));
         }
 
-        private static Obj Page(CharGenPhaseBaseVM page, LevelUpState state)
+        private static Obj Page(CharGenPhaseBaseVM page, LevelUpController controller, string search)
         {
+            var state = controller.State;
             var result = new Obj().Set("name", U.Text(() => page.PhaseName.Value)).Set("kind", page.GetType().Name);
             switch (page)
             {
@@ -69,16 +71,19 @@ namespace WrathStateExport
                     for (var s = features.FeatureSelectorStateVM; s != null; s = s.NestedList)
                     {
                         if (!(U.Field(s, "m_SelectionItemVMCollection") is IEnumerable<CharGenFeatureSelectorItemVM> items)) continue;
-                        var list = items.ToList();
-                        var available = list.Where(i => i.IsAvailable.Value).ToList();
+                        var list = items.Where(i => Matches(search, U.Clean(i.FeatureName), i.Feature.Feature?.name)).ToList();
+                        var selection = s.SelectionState;
+                        // Kurzfassung bei langen Listen; mit ?suche= kommen die vollen Texte.
+                        var length = search != null ? 2000 : list.Count > 25 ? 100 : 300;
                         levels.Add(new Obj()
                             .Set("selected", U.Clean(s.SelectedItemVM.Value?.FeatureName))
-                            .Set("options", available.Select(i => new Obj()
+                            .Set("options", list.Select(i => new Obj()
                                 .Set("name", U.Clean(i.FeatureName))
                                 .Set("bp", i.Feature.Feature?.name)
                                 .Set("param", i.Feature.Param == null ? null : U.Clean(i.Feature.Name))
-                                .Set("description", available.Count <= 15 ? U.Short(i.FeatureDescription, 200) : null)).ToList())
-                            .Set("unavailable", list.Where(i => !i.IsAvailable.Value).Select(i => U.Clean(i.FeatureName)).ToList()));
+                                .Set("selectable", i.IsAvailable.Value)
+                                .Set("prerequisites", Prerequisites(i.Feature.Feature, selection, controller))
+                                .Set("description", U.Safe(() => U.Short(i.FeatureDescription, length)))).ToList()));
                     }
                     result.Set("selection", levels);
                     break;
@@ -87,11 +92,14 @@ namespace WrathStateExport
                         .Set("name", U.Clean(i.DisplayName))
                         .Set("bp", i.Class.name)
                         .Set("level", i.Level)
-                        .Set("available", i.IsAvailible && i.PrerequisitesDone)).ToList());
+                        .Set("selectable", i.IsAvailible && i.PrerequisitesDone)
+                        .Set("prerequisites", Prerequisites(i.Class, null, controller))
+                        .Set("description", U.Safe(() => U.Short(i.Class.Description, 300)))).ToList());
                     var selected = classes.SelectedClassVM.Value;
                     if (selected != null)
                         result.Set("archetypesOfSelectedClass", selected.Class.Archetypes
-                            .Select(a => U.Named(() => a.Name, a)).ToList());
+                            .Where(a => !a.HiddenInUI)
+                            .Select(a => U.Named(() => a.Name, a).Set("description", U.Safe(() => U.Short(a.Description, 200)))).ToList());
                     break;
                 case CharGenSkillsPhaseVM skills:
                     result.Set("pointsLeft", state.SkillPointsRemaining)
@@ -100,28 +108,31 @@ namespace WrathStateExport
                             .Set("ranks", a.Stat.Value?.BaseValue)
                             .Set("total", a.Stat.Value?.ModifiedValue)
                             .Set("classSkill", a.IsClassSkill.Value ? (object)true : null)
-                            .Set("canAdd", a.CanAdd.Value)).ToList());
+                            .Set("canAdd", a.CanAdd.Value).Set("canRemove", a.CanRemove.Value)).ToList());
                     break;
                 case CharGenAbilityScoresVM scores:
                     result.Set("pointsLeft", state.StatsDistribution.Available ? (object)state.StatsDistribution.Points : state.AttributePoints)
                         .Set("options", scores.AbilityScoreAllocators.Select(a => new Obj()
                             .Set("name", U.Clean(a.Name.Value))
                             .Set("value", a.Stat.Value?.ModifiedValue)
-                            .Set("canAdd", a.CanAdd.Value)).ToList());
+                            .Set("canAdd", a.CanAdd.Value).Set("canRemove", a.CanRemove.Value)).ToList());
                     break;
                 case CharGenSpellsPhaseVM spells:
                     var spellItems = spells.SpellsSelector.Value?.EntitiesCollection;
                     result.Set("toChoose", spells.AvailableSpellCount.Value)
-                        .Set("options", spellItems?.Where(i => i.IsAvailable.Value).Select(i => new Obj()
+                        .Set("options", spellItems?.Where(i => Matches(search, U.Clean(i.DisplayName), i.Spell?.name)).Select(i => new Obj()
                             .Set("name", U.Clean(i.DisplayName)).Set("bp", i.Spell?.name).Set("level", i.Level)
                             .Set("school", U.Clean(i.SchoolName))
+                            .Set("selectable", i.IsAvailable.Value)
+                            .Set("description", U.Safe(() => U.Short(i.Spell.Description, search != null ? 2000 : 150)))
                             .Set("selected", i.IsSelected.Value ? (object)true : null)
                             .Set("known", i.HasInSpellbook ? (object)true : null)).ToList());
                     break;
                 case CharGenMythicPhaseVM mythic:
                     result.Set("options", mythic.MythicSelector.Value?.EntitiesCollection.Select(i => new Obj()
                         .Set("name", U.Clean(i.DisplayName)).Set("bp", i.Class?.name)
-                        .Set("available", i.IsAvailibleToSelect)
+                        .Set("selectable", i.IsAvailibleToSelect)
+                        .Set("description", U.Safe(() => U.Short(i.Class.Description, 300)))
                         .Set("selected", i.IsSelected.Value ? (object)true : null)).ToList());
                     break;
                 default:

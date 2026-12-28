@@ -1,6 +1,6 @@
 {
   "Id": "WrathStateExport",
-  "DisplayName": "Wrath State Export (nur lesend)",
+  "DisplayName": "Wrath State Export",
   "Author": "wotr-oracle",
   "Version": "1.0.0",
   "ManagerVersion": "0.27.11",

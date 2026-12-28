@@ -1,4 +1,4 @@
-"""Nur lesender MCP-Server für die UMM-Mod WrathStateExport."""
+"""MCP-Server für die UMM-Mod WrathStateExport. Schreibaktionen nur, wenn die Mod sie erlaubt."""
 import json
 import os
 import urllib.error
@@ -15,14 +15,19 @@ OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 mcp = MCPServer(
     "wrath",
-    instructions="Liest den Spielzustand von Pathfinder: Wrath of the Righteous (nur lesend). "
+    instructions="Liest den Spielzustand von Pathfinder: Wrath of the Righteous. Die Schreib-Tools ändern das laufende Spiel: "
+    "nur auf ausdrücklichen Wunsch benutzen, nie von selbst wiederholen. "
     "Namen sind deutsch, 'bp' ist der eindeutige Blueprint-Name.",
 )
 
 
-def fetch(path: str) -> str:
+def fetch(path: str, data: dict | None = None) -> str:
+    request = urllib.request.Request(BASE + path)
+    if data is not None:
+        request.data = json.dumps(data).encode("utf-8")
+        request.add_header("Content-Type", "application/json")
     try:
-        with OPENER.open(BASE + path, timeout=15) as response:
+        with OPENER.open(request, timeout=15) as response:
             return response.read().decode("utf-8")
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")
@@ -37,6 +42,8 @@ def fetch(path: str) -> str:
     except (urllib.error.URLError, OSError) as e:
         reason = getattr(e, "reason", e)
         if isinstance(reason, TimeoutError):
+            if data is not None:
+                raise ToolError("Ergebnis unbekannt. Zustand prüfen, nicht blind wiederholen.") from None
             raise ToolError("Das Spiel antwortet nicht (lädt, hängt oder pausiert).") from None
         raise ToolError(
             "Keine Verbindung zum Spiel. Läuft Wrath of the Righteous und ist die Mod "
@@ -103,7 +110,7 @@ def get_journal(quest: str | None = None, state: str | None = None, brief: bool 
 
 @tool("Kreuzzug: Ressourcen, Moral, Stabsrat-Ränge, laufende und offene Projekte/Ereignisse, "
       "Siedlungen, Armeen und sichtbare Feinde mit Position, Bewegungspunkten und Wegkosten, Generäle. "
-      "Ereignisoptionen mit Auswirkungen (effects), bei aufstiegsbereiten Generälen die angebotenen Fähigkeiten (levelUp).")
+      "Ereignisoptionen mit Auswirkungen (effects), Wählbarkeit und Voraussetzungen, bei aufstiegsbereiten Generälen die angebotenen Fähigkeiten (levelUp).")
 def get_crusade() -> str:
     return fetch("/crusade")
 
@@ -119,7 +126,7 @@ def get_spells(name: str, level: int | None = None) -> str:
     return fetch(path if level is None else f"{path}/{level}")
 
 
-@tool("Laufender Dialog: Sprecher, Text, Antworten mit den angezeigten Bedingungen.")
+@tool("Laufender Dialog: Sprecher, Text, Antworten mit den angezeigten Bedingungen, Folgen (effects) und Voraussetzungen.")
 def get_dialog() -> str:
     return fetch("/dialog")
 
@@ -129,14 +136,71 @@ def get_dialog_history(limit: int = 50) -> str:
     return fetch(f"/dialoghistory?limit={limit}")
 
 
-@tool("Offenes Level-Up-Fenster: Optionen der aktiven Seite und bisherige Auswahl.")
-def get_levelup() -> str:
-    return fetch("/levelup")
+@tool("Offenes Stufenaufstiegsfenster: Seiten, Optionen der aktuellen Seite mit Beschreibung, Voraussetzungen "
+      "und selectable, bisher Gewähltes. suche (Name) liefert volle Beschreibungen der passenden Optionen.")
+def get_levelup(suche: str | None = None) -> str:
+    return fetch("/levelup" + ("?" + urllib.parse.urlencode({"suche": suche}) if suche else ""))
 
 
 @tool("Gebiet, Spielzeit, Gold, Schwierigkeitsgrad.")
 def get_state() -> str:
     return fetch("/state")
+
+
+def write_tool(description: str):
+    return mcp.tool(
+        description=description,
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False),
+        structured_output=False,
+    )
+
+
+@write_tool("ÄNDERT DAS SPIEL: legt einen Gegenstand aus Inventar oder Truhe an. item: voller Name, bp oder die id aus einer Rückfrage. "
+            "slot nur bei Rückfrage (Namen wie in get_character, z. B. ring1, mainHand).")
+def equip_item(character: str, item: str, slot: str | None = None) -> str:
+    return fetch("/action/equip", {"character": character, "item": item, "slot": slot})
+
+
+@write_tool("ÄNDERT DAS SPIEL: legt den Gegenstand in diesem Platz ab (ins Inventar).")
+def unequip_item(character: str, slot: str) -> str:
+    return fetch("/action/unequip", {"character": character, "slot": slot})
+
+
+@write_tool("ÄNDERT DAS SPIEL: setzt die automatisch benutzte Fähigkeit oder den Zaubertrick. "
+            "Ohne ability wird die Automatik abgeschaltet. Zum Zurückstellen bp und spellbook aus 'before' nehmen.")
+def set_auto_ability(character: str, ability: str | None = None, spellbook: str | None = None) -> str:
+    return fetch("/action/auto", {"character": character, "ability": ability, "spellbook": spellbook})
+
+
+@write_tool("ÄNDERT DAS SPIEL: schaltet eine umschaltbare Fähigkeit (z. B. Heftiger Angriff) ein oder aus.")
+def set_toggle(character: str, ability: str, on: bool) -> str:
+    return fetch("/action/toggle", {"character": character, "ability": ability, "on": on})
+
+
+@write_tool("ÄNDERT DAS SPIEL (noch nicht endgültig): wählt im offenen Level-Up-Fenster eine Option der aktuellen "
+            "Seite (name oder bp) oder wechselt mit page (Name oder Nummer) auf eine andere Seite. remove=true nimmt bei Fertigkeiten, "
+            "Attributen und Zaubern etwas zurück.")
+def levelup_select(option: str | None = None, page: str | None = None, remove: bool = False) -> str:
+    return fetch("/action/levelup_select", {"option": option, "page": page, "remove": remove})
+
+
+@write_tool("ENDGÜLTIG: schließt den Stufenaufstieg ab. Nur aufrufen, wenn der Nutzer das ausdrücklich verlangt, "
+            "nie direkt im Anschluss an eine Auswahl ohne Rückfrage.")
+def levelup_confirm() -> str:
+    return fetch("/action/levelup_confirm", {})
+
+
+@write_tool("Legt einen eigenen Spielstand 'Claude <Datum>' an. Vor einem Gespräch aufrufen: im Dialog geht es nicht.")
+def create_save() -> str:
+    return fetch("/action/create_save", {})
+
+
+@write_tool("ÄNDERT DAS SPIEL, Story-Folgen möglich: wählt eine Dialogantwort. Nur auf ausdrücklichen Wunsch. "
+            "answer_bp: id der Antwort, expected_dialog_bp: id des Dialogs, expected_cue: cue, alle aus get_dialog. "
+            "Braucht einen Spielstand aus den letzten 15 Spielminuten.")
+def select_answer(answer_bp: str, expected_dialog_bp: str, expected_cue: str) -> str:
+    return fetch("/action/select_answer",
+                 {"answer_bp": answer_bp, "expected_dialog_bp": expected_dialog_bp, "expected_cue": expected_cue})
 
 
 if __name__ == "__main__":

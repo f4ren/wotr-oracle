@@ -1,3 +1,5 @@
+using Kingmaker.Blueprints.Facts;
+using Kingmaker.Blueprints.Items;
 using Kingmaker.UI.Common;
 using System;
 using System.Collections;
@@ -50,24 +52,49 @@ namespace WrathStateExport
 
         public static string Text(Func<string> f) => Clean(Safe(f));
 
-        // Kreuzzugsoptionen tragen die Auswirkungen im Tooltip eines Glossarlinks "[Auswirkungen der Entscheidung]".
-        private static readonly Regex Glossary = new Regex("<link=\"?Encyclopedia:([^\">]+)\"?>(.*?)</link>", RegexOptions.Singleline);
+        // Optionen und Antworten tragen die Auswirkungen im Tooltip eines Glossarlinks
+        // "[Auswirkungen der Entscheidung]". Das Spiel erzeugt dafür <link="Schlüssel">…</link>.
+        private static readonly Regex Link = new Regex("<link=\"?(?:Encyclopedia:)?([^\">]+)\"?>(.*?)</link>", RegexOptions.Singleline);
+        public const string Unknown = "nicht ermittelbar";
+
+        // tooltip: null ohne Auswirkungslink, sonst Text oder "nicht ermittelbar".
+        public static string Effects(string raw, out string text)
+        {
+            var effects = new List<string>();
+            var found = false;
+            var replaced = Link.Replace(raw ?? "", m =>
+            {
+                var label = Clean(m.Groups[2].Value) ?? "";
+                // Andere Links (Begriffe wie "Fußsoldaten") bleiben als Wort im Satz.
+                if (!label.StartsWith("[Auswirkungen")) return label;
+                found = true;
+                var effect = Glossar(m.Groups[1].Value);
+                if (effect != null) effects.Add(effect);
+                return "";
+            });
+            text = Clean(replaced);
+            if (!found) return null;
+            return effects.Count > 0 ? string.Join("\n", effects.ToArray()) : Unknown;
+        }
+
+        // Wie der Tooltip: eigener Text, sonst der verknüpfte Gegenstand oder die verknüpfte Fähigkeit.
+        private static string Glossar(string key) => Safe(() =>
+        {
+            var entry = UIUtility.GetGlossaryEntry(key);
+            if (entry == null) return null;
+            var own = Text(() => entry.Description);
+            if (own != null) return own;
+            BlueprintScriptableObject linked = entry.Blueprint;
+            var name = linked is BlueprintItem item ? Text(() => item.Name) : linked is BlueprintUnitFact fact ? Text(() => fact.Name) : null;
+            if (name == null) return null;
+            var description = linked is BlueprintItem i ? Text(() => i.Description) : Text(() => ((BlueprintUnitFact)linked).Description);
+            return description == null ? name : name + ": " + description;
+        });
 
         public static Obj Choice(Func<string> f)
         {
-            var raw = Safe(f);
-            if (string.IsNullOrEmpty(raw)) return null;
-            var effects = new List<string>();
-            var text = Glossary.Replace(raw, m =>
-            {
-                var effect = Text(() => UIUtility.GetGlossaryEntry(m.Groups[1].Value)?.Description);
-                if (effect != null) effects.Add(effect);
-                // Der eingeklammerte Platzhalter entfällt, sonstige verlinkte Wörter bleiben im Satz.
-                var label = Clean(m.Groups[2].Value) ?? "";
-                return label.StartsWith("[") ? "" : label;
-            });
-            var clean = Clean(text);
-            return clean == null ? null : new Obj().Set("text", clean).Set("effects", string.Join("\n", effects.ToArray()));
+            var effects = Effects(Safe(f), out var text);
+            return text == null ? null : new Obj().Set("text", text).Set("effects", effects ?? Unknown);
         }
 
         public static Obj Named(Func<string> name, SimpleBlueprint bp)

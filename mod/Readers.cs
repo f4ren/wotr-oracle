@@ -28,7 +28,7 @@ using Kingmaker.UnitLogic.Parts;
 
 namespace WrathStateExport
 {
-    internal static class Readers
+    internal static partial class Readers
     {
         private static string StatName(StatType t) => U.Text(() => LocalizedTexts.Instance.Stats.GetText(t)) ?? t.ToString();
 
@@ -250,35 +250,10 @@ namespace WrathStateExport
 
         private static object Equipment(UnitEntityData u)
         {
-            var body = u.Body;
+            // Die Schlüssel sind die Platznamen für equip_item und unequip_item.
             var result = new Obj();
-            void Add(string key, ItemSlot slot)
-            {
-                var item = slot?.MaybeItem;
-                if (item != null) result.Set(key, Item(item, 1, full: true));
-            }
-            Add("mainHand", body.PrimaryHand);
-            Add("offHand", body.SecondaryHand);
-            Add("armor", body.Armor);
-            Add("shirt", body.Shirt);
-            Add("head", body.Head);
-            Add("glasses", body.Glasses);
-            Add("neck", body.Neck);
-            Add("shoulders", body.Shoulders);
-            Add("wrist", body.Wrist);
-            Add("gloves", body.Gloves);
-            Add("belt", body.Belt);
-            Add("ring1", body.Ring1);
-            Add("ring2", body.Ring2);
-            Add("feet", body.Feet);
-            for (int i = 0; i < body.QuickSlots.Length; i++) Add("quick" + (i + 1), body.QuickSlots[i]);
-            var sets = body.HandsEquipmentSets;
-            for (int i = 0; i < sets.Count; i++)
-            {
-                if (i == body.CurrentHandEquipmentSetIndex) continue;
-                Add("set" + (i + 1) + "MainHand", sets[i].PrimaryHand);
-                Add("set" + (i + 1) + "OffHand", sets[i].SecondaryHand);
-            }
+            foreach (var slot in Slots(u))
+                if (slot.Value.MaybeItem != null) result.Set(slot.Key, Item(slot.Value.MaybeItem, 1, full: true));
             return result;
         }
 
@@ -334,7 +309,10 @@ namespace WrathStateExport
         public static object Stash()
         {
             U.RequireSave();
-            return new Obj().Set("items", Grouped(Game.Instance.Player.SharedStash));
+            var main = Game.Instance.Player.SharedStash;
+            var here = ReachableStashes().Where(c => c != main).SelectMany(c => c.Items).ToList();
+            return new Obj().Set("items", Grouped(main))
+                .Set("chestHere", here.Count > 0 ? Grouped(here) : null);
         }
 
         public static object Inventory()
@@ -514,6 +492,8 @@ namespace WrathStateExport
             var game = Game.Instance;
             var sources = game.Player.Inventory.Items.Where(i => i.HoldingSlot == null && i.IsLootable)
                 .Select(i => new { item = i, where = "Inventar" })
+                .Concat(ReachableStashes().Where(c => c != game.Player.SharedStash).SelectMany(c => c.Items)
+                    .Where(i => i.HoldingSlot == null && i.IsLootable).Select(i => new { item = i, where = "Truhe hier" }))
                 .Concat(game.Player.SharedStash.Where(i => i.HoldingSlot == null && i.IsLootable)
                     .Select(i => new { item = i, where = "Truhe" }))
                 .Concat(KnownUnits().SelectMany(u => u.Body.AllSlots.Where(s => s.HasItem && s.MaybeItem.IsLootable)

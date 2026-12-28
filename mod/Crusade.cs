@@ -7,6 +7,7 @@ using Kingmaker.Armies.State;
 using Kingmaker.Armies.Blueprints;
 using Kingmaker.Armies.TacticalCombat.LeaderSkills;
 using Kingmaker.Blueprints;
+using Kingmaker.ElementsSystem;
 using Kingmaker.Kingdom;
 using Kingmaker.Kingdom.Blueprints;
 using Kingmaker.Kingdom.Tasks;
@@ -105,14 +106,42 @@ namespace WrathStateExport
                 .Set("cost", Cost(e.CalculateCost))
                 .Set("durationDays", U.Safe(() => (object)e.CalculateResolutionTime()));
             if (bp is BlueprintCrusadeEvent crusade)
-                result.Set("choices", crusade.EventSolutions.Where(s => U.Safe(() => s.IsAvail))
-                    .Select(s => U.Choice(() => s.SolutionText)).Where(x => x != null).ToList());
+            {
+                var choices = new List<Obj>();
+                var hidden = 0;
+                foreach (var solution in crusade.EventSolutions)
+                {
+                    var choice = U.Safe(() => Option(solution));
+                    if (choice != null) choices.Add(choice); else hidden++;
+                }
+                result.Set("choices", choices).Set("hiddenChoices", hidden > 0 ? (object)hidden : null);
+            }
             else
                 result.Set("solvableBy", U.Safe(() => bp.Solutions.Entries.Where(s => s.CanBeSolved)
                     .Select(s => s.Leader.ToString()).ToList()));
             if (bp is BlueprintKingdomProject project)
                 result.Set("effects", U.Text(() => project.MechanicalDescription));
             return result;
+        }
+
+        // Wie das Ereignisfenster: gesperrte Optionen nur, wenn das Spiel einen Platzhalter dafür zeigt.
+        private static Obj Option(EventSolution solution)
+        {
+            bool? available = null;
+            try { available = solution.IsAvail; }
+            catch (Exception e) { Main.Mod.Logger.Log("Lesefehler: " + e.Message); }
+            if (available == false)
+            {
+                if (solution.UnavailingBehaviour != UnavailingBehaviour.ShowPlaceholder) return null;
+                return new Obj().Set("available", false)
+                    .Set("requirements", U.Text(() => solution.UnavailingPlaceholder) ?? U.Unknown)
+                    .Set("effects", U.Unknown);
+            }
+            var choice = U.Choice(() => solution.SolutionText);
+            if (choice == null) return null;
+            var conditions = (U.Field(solution, "m_AvailConditions") as ConditionsChecker)?.HasConditions;
+            return choice.Set("available", available.HasValue ? (object)available.Value : U.Unknown)
+                .Set("requirements", conditions == false ? "keine" : "nicht ermittelbar (Bedingung wird vom Spiel nicht angezeigt)");
         }
 
         private static Obj Army(ArmyData data) => new Obj()
