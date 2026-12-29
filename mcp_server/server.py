@@ -120,13 +120,18 @@ def get_decisions() -> str:
     return fetch("/decisions")
 
 
-@tool("Zauber eines Charakters mit Beschreibungen aus dem Spiel. level begrenzt auf einen Zaubergrad.")
-def get_spells(name: str, level: int | None = None) -> str:
+@tool("Zauberbücher eines Charakters: vorbereitend oder spontan, pro Grad Plätze (gesamt/belegt/frei), "
+      "Sonderplätze mit erlaubten Zaubern, vorbereitete Zauber, alle Zauber. compact=true ohne Beschreibungen "
+      "(für die Verwaltung bevorzugen).")
+def get_spells(name: str, level: int | None = None, compact: bool = False) -> str:
     path = "/spells/" + urllib.parse.quote(name, safe="")
-    return fetch(path if level is None else f"{path}/{level}")
+    if level is not None:
+        path += f"/{level}"
+    return fetch(path + ("?compact=1" if compact else ""))
 
 
-@tool("Laufender Dialog: Sprecher, Text, Antworten mit den angezeigten Bedingungen, Folgen (effects) und Voraussetzungen.")
+@tool("Laufender Dialog: Sprecher, Text, Antworten mit den angezeigten Bedingungen, Folgen (effects) und Voraussetzungen. "
+      "lastSave: Alter des letzten Spielstands in Spielminuten (auch ohne Dialog).")
 def get_dialog() -> str:
     return fetch("/dialog")
 
@@ -197,10 +202,44 @@ def create_save() -> str:
 
 @write_tool("ÄNDERT DAS SPIEL, Story-Folgen möglich: wählt eine Dialogantwort. Nur auf ausdrücklichen Wunsch. "
             "answer_bp: id der Antwort, expected_dialog_bp: id des Dialogs, expected_cue: cue, alle aus get_dialog. "
-            "Braucht einen Spielstand aus den letzten 15 Spielminuten.")
+            "Die erste Antwort eines Gesprächs braucht einen Spielstand aus den letzten 15 Spielminuten.")
 def select_answer(answer_bp: str, expected_dialog_bp: str, expected_cue: str) -> str:
     return fetch("/action/select_answer",
                  {"answer_bp": answer_bp, "expected_dialog_bp": expected_dialog_bp, "expected_cue": expected_cue})
+
+
+@write_tool("ÄNDERT DAS SPIEL: bereitet einen Zauber auf einem Grad vor (count-mal, ganz oder gar nicht). "
+            "spell: Kennung aus get_spells (bp#Metamagie), bp oder deutscher Name.")
+def prepare_spell(character: str, spellbook: str, spell: str, level: int, count: int = 1) -> str:
+    return fetch("/action/prepare_spell",
+                 {"character": character, "spellbook": spellbook, "spell": spell, "level": level, "count": count})
+
+
+@write_tool("ÄNDERT DAS SPIEL: entfernt einen vorbereiteten Zauber (count-mal). "
+            "slot: \"normal\" oder \"sonder\", falls es auf die Platzart ankommt (sonst zuerst normale Plätze).")
+def unprepare_spell(character: str, spellbook: str, spell: str, level: int, count: int = 1,
+                    slot: str | None = None) -> str:
+    return fetch("/action/unprepare_spell",
+                 {"character": character, "spellbook": spellbook, "spell": spell, "level": level, "count": count,
+                  "slot": slot})
+
+
+@tool("Plattenrätsel im aktuellen Gebiet: Felder mit Partner und Nachbarbeziehungen, gelegten Platten, alle Platten "
+      "mit Symbol-IDs und ob es gelöst ist. Das Spiel prüft beim Einlegen keine Nachbarn. "
+      "with_solution nur setzen, wenn ausdrücklich nach der Lösung gefragt wird (Spoiler).")
+def get_puzzle(with_solution: bool = False) -> str:
+    return fetch("/puzzle" + ("?with_solution=1" if with_solution else ""))
+
+
+@write_tool("ÄNDERT DAS SPIEL: legt eine Platte (bp) auf ein Plattenfeld. drehung 0: erste Hälfte auf feld, "
+            "180: erste Hälfte auf dem Partnerfeld. Das Spiel prüft keine Nachbarn, auch Unpassendes wird angenommen.")
+def place_slab(feld: str, item: str, drehung: int = 0) -> str:
+    return fetch("/action/place_slab", {"feld": feld, "item": item, "drehung": drehung})
+
+
+@write_tool("ÄNDERT DAS SPIEL: nimmt die Platte von einem Plattenfeld zurück ins Inventar.")
+def remove_slab(feld: str) -> str:
+    return fetch("/action/remove_slab", {"feld": feld})
 
 
 if __name__ == "__main__":

@@ -30,17 +30,46 @@ namespace WrathStateExport
 
         private static TimeSpan Age(SaveInfo save) => Game.Instance.Player.RealTime - save.GameTotalTime;
 
-        private static SaveInfo RestorePoint()
+        // Neuester Stand dieses Durchlaufs, der nicht "in der Zukunft" liegt.
+        private static SaveInfo LastSave()
         {
             var manager = Game.Instance.SaveManager;
             manager.UpdateSaveListIfNeeded();
             var gameId = Game.Instance.Player.GameId;
             SaveInfo best = null;
             foreach (var save in manager)
-                if (save.GameId == gameId && save.IsActuallySaved && Age(save) >= TimeSpan.Zero
-                    && Age(save) <= TimeSpan.FromMinutes(MaxSaveAgeMinutes) && (best == null || Age(save) < Age(best)))
+                if (save.GameId == gameId && save.IsActuallySaved && Age(save) >= TimeSpan.Zero && (best == null || Age(save) < Age(best)))
                     best = save;
             return best;
+        }
+
+        private static bool Recent(SaveInfo save) => save != null && Age(save) <= TimeSpan.FromMinutes(MaxSaveAgeMinutes);
+
+        private static Obj Describe(SaveInfo save) => new Obj().Set("name", save.Name).Set("playMinutesAgo", (int)Age(save).TotalMinutes);
+
+        // Gilt für das laufende Gespräch, nachdem beim ersten select_answer ein frischer Stand vorlag.
+        private static SaveInfo _approved;
+        private static BlueprintDialog _approvedDialog;
+        private static Player _approvedPlayer;
+
+        // Jedes Bild: endet das Gespräch oder wird ein Stand geladen, verfällt die Freigabe.
+        public static void Expire()
+        {
+            if (_approved == null) return;
+            var game = Game.Instance;
+            if (game?.Player == _approvedPlayer && game.DialogController?.Dialog == _approvedDialog) return;
+            _approved = null;
+            _approvedDialog = null;
+            _approvedPlayer = null;
+        }
+
+        // Für get_dialog: warnen können, bevor ein Gespräch beginnt.
+        private static Obj WithSaveInfo(Obj result)
+        {
+            Expire();
+            if (_approved != null) return result.Set("restorePoint", Describe(_approved));
+            var save = U.Safe(LastSave);
+            return result.Set("lastSave", save == null ? (object)"keiner" : Describe(save).Set("recentEnough", Recent(save)));
         }
 
         public static Obj CreateSave(JObject p)
@@ -73,8 +102,10 @@ namespace WrathStateExport
                 throw new ApiError(409, "Der Dialog ist inzwischen weitergegangen. Bitte neu lesen.");
 
             // Nach Spielzeit, nicht Uhrzeit: nach dem Laden eines älteren Stands zählt ein späterer nicht.
-            var save = RestorePoint();
-            if (save == null)
+            // Nur beim ersten Mal je Gespräch; danach zählt derselbe Wiederherstellungspunkt weiter.
+            Expire();
+            var save = _approved ?? LastSave();
+            if (_approved == null && !Recent(save))
                 throw new ApiError(409, "Kein Spielstand aus den letzten " + MaxSaveAgeMinutes + " Spielminuten. Im Dialog kann nicht "
                     + "gespeichert werden: Gespräch beenden oder letzten Stand laden, speichern (create_save) und neu beginnen.");
 
@@ -88,6 +119,7 @@ namespace WrathStateExport
                 throw new ApiError(409, "Mehrere Antworten passen, bitte die id angeben.",
                     hits.Select(x => U.Clean(x.view.AnswerText.text) + " | " + x.vm.Answer.Value.AssetGuidThreadSafe).ToList());
 
+            var expectedDialog = dc.Dialog;
             string text;
             if (hits.Count == 1)
             {
@@ -107,8 +139,10 @@ namespace WrathStateExport
                 text = U.Text(() => system.DisplayText);
                 dc.SelectAnswer(system);
             }
-            return new Obj().Set("selected", text).Set("restorePoint", new Obj().Set("name", save.Name)
-                .Set("playMinutesAgo", (int)Age(save).TotalMinutes));
+            _approved = save;
+            _approvedDialog = expectedDialog;
+            _approvedPlayer = game.Player;
+            return new Obj().Set("selected", text).Set("restorePoint", Describe(save));
         }
     }
 }

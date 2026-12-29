@@ -122,7 +122,12 @@ namespace WrathStateExport
                         work = () => Readers.Journal(arg, state, brief); break;
                     case "crusade": work = Crusade.Read; break;
                     case "decisions": work = Readers.Decisions; break;
-                    case "spells": work = () => Readers.Spells(arg, arg2); break;
+                    case "puzzle":
+                        var withSolution = ctx.Request.QueryString["with_solution"] == "1";
+                        work = () => Readers.Puzzle(withSolution); break;
+                    case "spells":
+                        var compact = ctx.Request.QueryString["compact"] == "1";
+                        work = () => Readers.Spells(arg, arg2, compact); break;
                     case "item": work = () => Readers.ItemByName(arg); break;
                     case "vendor": work = Readers.Vendor; break;
                     case "quests": work = Readers.Quests; break;
@@ -175,6 +180,10 @@ namespace WrathStateExport
                 case "toggle": work = Readers.SetToggle; break;
                 case "levelup_select": work = LevelUp.Select; check = LevelUp.CheckAllowed; break;
                 case "levelup_confirm": work = LevelUp.Confirm; check = LevelUp.CheckAllowed; break;
+                case "prepare_spell": work = Readers.PrepareSpell; break;
+                case "unprepare_spell": work = Readers.UnprepareSpell; break;
+                case "place_slab": work = Readers.PlaceSlab; break;
+                case "remove_slab": work = Readers.RemoveSlab; break;
                 case "select_answer": work = Dialog.SelectAnswer; check = Dialog.CheckSaveAllowed; break;
                 case "create_save": work = Dialog.CreateSave; check = Dialog.CheckSaveAllowed; break;
                 default: throw new ApiError(404, "Unbekannte Aktion");

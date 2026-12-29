@@ -26,7 +26,7 @@ namespace WrathStateExport
             Mod = modEntry;
             LoadConfig();
             modEntry.OnToggle = (m, on) => { if (on) StartServer(); else StopServer(); return true; };
-            modEntry.OnUpdate = (m, dt) => MainThread.Pump();
+            modEntry.OnUpdate = (m, dt) => { Dialog.Expire(); MainThread.Pump(); };
             modEntry.OnUnload = m => { StopServer(); return true; };
             modEntry.OnGUI = m =>
             {

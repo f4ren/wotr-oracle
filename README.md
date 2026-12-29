@@ -45,13 +45,18 @@ Enable them in the mod's settings in Unity Mod Manager. They change your running
 | `unequip_item` | `/action/unequip` | move an equipped item to the inventory |
 | `set_auto_ability` | `/action/auto` | set or clear the automatically used ability |
 | `set_toggle` | `/action/toggle` | switch a toggle ability on or off |
+| `get_puzzle` | `/puzzle` | plate (domino) puzzle of the current area: fields, neighbour relations, plates, solved (the game only checks the plate colour on insert); the stored solution only with `with_solution` |
+| `place_slab` | `/action/place_slab` | place a plate on a puzzle field |
+| `remove_slab` | `/action/remove_slab` | take a plate back |
+| `prepare_spell` | `/action/prepare_spell` | prepare a spell (all copies or none) |
+| `unprepare_spell` | `/action/unprepare_spell` | remove a prepared spell |
 | `levelup_select` | `/action/levelup_select` | pick an option or switch pages in the open level-up window |
 | `levelup_confirm` | `/action/levelup_confirm` | finish the level-up (permanent) |
 | `create_save` | `/action/create_save` | make a new save named `Claude <date>` |
 | `select_answer` | `/action/select_answer` | choose a dialog answer |
 
-The game does not allow saving during a dialog. `select_answer` therefore requires a save from the last 15
-minutes of play time, is refused if the dialog changed since it was read, and is disabled in single-save mode.
+The game does not allow saving during a dialog. The first `select_answer` of a conversation therefore requires a save from the last 15
+minutes of play time (later answers of the same conversation reuse it), it is refused if the dialog changed since it was read, and is disabled in single-save mode.
 
 They use the same game methods as the interface, are refused in combat and, apart from the level-up and dialog actions, in dialogs, cutscenes, rest, trading and level-up,
 do nothing when a name is ambiguous, and are logged to `Mods/WrathStateExport/actions.log`.
@@ -66,7 +71,8 @@ On Linux the game runs through Proton (Steam Deck included), while the build and
 
 Not yet verified in a running game: movement costs in `get_crusade`, effects of dialog answers, effects of choices
 that reward items, the level-up offer for generals, equipping from a chest, `levelup_select`,
-`levelup_confirm`, `create_save` and `select_answer`.
+`levelup_confirm`, `create_save`, `select_answer`,
+`prepare_spell`, `unprepare_spell`, `get_puzzle`, `place_slab` and `remove_slab`.
 
 ## Requirements
 

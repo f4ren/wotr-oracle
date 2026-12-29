@@ -228,22 +228,11 @@ namespace WrathStateExport
             {
                 var known = b.GetKnownSpells(l).Concat(b.GetSpecialSpells(l)).Concat(b.GetCustomSpells(l)).Select(Spell)
                     .GroupBy(x => x["name"] + "|" + (x.TryGetValue("metamagic", out var m) ? m : null)).Select(x => x.First()).ToList();
-                var prepared = bp.MemorizeSpells && !bp.IsArcanist
-                    ? b.GetMemorizedSpells(l).GroupBy(slot => slot.SpellShell.Name).Select(x => new Obj()
-                        .Set("name", U.Clean(x.Key)).Set("bp", x.First().SpellShell.Blueprint.name)
-                        .Set("count", x.Count()).Set("ready", x.Count(slot => slot.Available))).ToList()
-                    : null;
-                var level = new Obj().Set("level", l);
-                if (l > 0)
-                {
-                    level.Set("perDay", b.GetSpellsPerDay(l));
-                    if (bp.Spontaneous || bp.IsArcanist) level.Set("left", b.GetSpontaneousSlots(l));
-                }
-                levels.Add(level.Set("known", known).Set("prepared", prepared));
+                levels.Add(LevelState(b, l).Set("known", known));
             }
             return U.Named(() => bp.DisplayName, bp)
                 .Set("casterLevel", b.CasterLevel)
-                .Set("type", bp.IsArcanist ? "arkanist" : bp.Spontaneous ? "spontan" : "vorbereitet")
+                .Set("mode", Mode(b))
                 .Set("mythic", b.IsMythic ? (object)true : null)
                 .Set("levels", levels);
         }
@@ -450,39 +439,6 @@ namespace WrathStateExport
         }
 
         // Zauber eines Charakters samt Beschreibung aus dem Spiel, optional nur ein Grad.
-        public static object Spells(string name, string level)
-        {
-            U.RequireSave();
-            var u = Find(name);
-            int only = -1;
-            if (level != null && !int.TryParse(level, out only)) throw new ApiError(400, "Grad muss eine Zahl sein");
-            var books = new List<Obj>();
-            foreach (var b in u.Spellbooks)
-            {
-                var spells = new List<Obj>();
-                for (int l = 0; l <= b.MaxSpellLevel; l++)
-                {
-                    if (only >= 0 && l != only) continue;
-                    var known = b.GetKnownSpells(l).Concat(b.GetSpecialSpells(l)).Concat(b.GetCustomSpells(l))
-                        .Concat(b.GetMemorizedSpells(l).Select(s => s.SpellShell))
-                        .GroupBy(a => a.Blueprint).Select(g => g.First());
-                    foreach (var a in known)
-                    {
-                        var bp = a.Blueprint;
-                        spells.Add(U.Named(() => a.Name, bp).Set("level", l)
-                            .Set("school", U.Safe(() => bp.School.ToString()))
-                            .Set("range", U.Safe(() => bp.Range.ToString()))
-                            .Set("duration", U.Text(() => bp.LocalizedDuration))
-                            .Set("save", U.Text(() => bp.LocalizedSavingThrow))
-                            .Set("spellResistance", bp.SpellResistance ? (object)true : null)
-                            .Set("description", U.Text(() => bp.Description)));
-                    }
-                }
-                books.Add(U.Named(() => b.Blueprint.DisplayName, b.Blueprint).Set("casterLevel", b.CasterLevel).Set("spells", spells));
-            }
-            return new Obj().Set("name", UnitName(u)).Set("spellbooks", books);
-        }
-
         // Volle Beschreibung zu Gegenständen aus Inventar, Ausrüstung oder offenem Händlerfenster.
         public static object ItemByName(string name)
         {

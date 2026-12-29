@@ -82,7 +82,7 @@ namespace WrathStateExport
             var dc = game.DialogController;
             var mode = game.CurrentMode;
             if (dc?.Dialog == null || (mode != GameModeType.Dialog && !Object.FindObjectsOfType<DialogAnswerView>().Any()))
-                return new Obj().Set("active", false);
+                return WithSaveInfo(new Obj().Set("active", false));
 
             var result = new Obj().Set("active", true)
                 .Set("type", dc.Dialog.Type.ToString())
@@ -109,7 +109,7 @@ namespace WrathStateExport
             if (answers.Count == 0)
                 answers = dc.Answers.Select(a => new Obj().Set("text", U.Text(() => a.DisplayText)).Set("bp", a.name)
                     .Set("id", a.AssetGuidThreadSafe)).ToList();
-            return result.Set("answers", answers);
+            return WithSaveInfo(result.Set("answers", answers));
         }
     }
 }

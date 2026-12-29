@@ -23,6 +23,13 @@ namespace WrathStateExport
             this[key] = value;
             return this;
         }
+
+        // Wie Set, behält aber auch leere Listen.
+        public Obj With(string key, object value)
+        {
+            this[key] = value;
+            return this;
+        }
     }
 
     internal static class U

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Kingmaker;
+using Kingmaker.Controllers;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.GameModes;
@@ -54,10 +55,17 @@ namespace WrathStateExport
             const StringComparison ic = StringComparison.CurrentCultureIgnoreCase;
             if (!UnitName(u).Equals(name, ic) && !u.Blueprint.name.Equals(name, ic))
                 throw new ApiError(409, "Bitte den vollen Namen angeben.", new List<string> { UnitName(u) });
-            var player = Game.Instance.Player;
-            var inParty = player.PartyAndPets.Contains(u);
-            var reserve = !inParty && player.CapitalPartyMode && Status(u) == "reserve";
-            if (!inParty && !reserve) throw new ApiError(409, UnitName(u) + " kann gerade nicht bearbeitet werden.");
+            // Dieselbe Liste, die das Inventarfenster anbietet. In der Hauptstadt enthält Player.PartyAndPets nur
+            // die Hauptfigur; die übrigen Begleiter stehen dort bei den zurückgebliebenen.
+            var capital = Game.Instance.Player.CapitalPartyMode;
+            if (!SelectionCharacterController.GetGroup(capital, false).Contains(u))
+            {
+                var status = Status(u.IsPet && u.Master != null ? u.Master : u);
+                var reason = status == "reserve" ? "ist in der Reserve; die lässt sich nur in Drezen bearbeiten"
+                    : status != null && status.StartsWith("nicht verfügbar") ? "ist " + status
+                    : "steht im Inventarfenster gerade nicht zur Auswahl" + (status == null ? "" : " (Status: " + status + ")");
+                throw new ApiError(409, UnitName(u) + " " + reason + ".");
+            }
             if (u.IsInCombat) throw new ApiError(409, UnitName(u) + " ist im Kampf.");
             if (u.Descriptor.State.IsDead) throw new ApiError(409, UnitName(u) + " ist tot.");
             return u;
